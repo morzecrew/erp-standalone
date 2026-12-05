@@ -1,0 +1,76 @@
+#!/bin/sh
+# Restore hook: replaces the erp database with the dump hooks/backup wrote.
+# morzer leaves postgres-data out of its volume copy, so without this hook a
+# restore brings back no database.
+#
+# By the time it runs morzer has verified the backup, taken the whole project
+# down and put the other volumes back. So Postgres is started here on its own,
+# from the release's Compose file, with the volume, the secret and the pg_cron
+# settings the stack runs it with, and removed again however this exits: the
+# re-apply after a restore, or `morzer start` after a maintenance window, brings
+# it back with the rest. The same steps hold on an empty volume, which the image
+# initialises with the rendered password, and over an existing database.
+set -eu
+
+dir=${ERP_BACKUP_DIR:?ERP_BACKUP_DIR is required}
+# Compose interpolates both; morzer sets them for every hook.
+: "${ERP_RELEASE_DIR:?ERP_RELEASE_DIR is required}"
+: "${ERP_SECRETS_DIR:?ERP_SECRETS_DIR is required}"
+project=${ERP_COMPOSE_PROJECT:-erp}
+dump="$dir/erp.dump"
+
+fail() {
+	printf 'restore: %s\n' "$1" >&2
+	printf '{"message":"%s"}' "$1" >&"${ERP_RESULT_FD:-3}"
+	exit 1
+}
+
+if [ "${ERP_DRY_RUN:-0}" = 1 ]; then
+	printf '{"message":"would restore the erp database from erp.dump","skipped":true}' >&"${ERP_RESULT_FD:-3}"
+	exit 0
+fi
+
+# A backup taken before this hook existed carries postgres-data as a volume,
+# which morzer has just put back: the database is already the backup's.
+if [ ! -f "$dump" ]; then
+	printf '{"message":"the backup has no erp.dump; its postgres-data volume holds the database","skipped":true}' >&"${ERP_RESULT_FD:-3}"
+	exit 2
+fi
+
+# Every image the release pins, as morzer passes them to Compose: ERP_IMAGE_<KEY>
+# from manifest.yaml's `images:`, in the release root this runs in. Compose
+# refuses the file if any service has no image, though only postgres starts.
+images=$(sed -n '/^images:/,/^[^ #]/s/^  \([a-z0-9_.-]*\): *\([^ ]*\)$/\1 \2/p' manifest.yaml)
+while read -r key ref; do
+	export "ERP_IMAGE_$(printf %s "$key" | tr 'a-z.-' 'A-Z__')=$ref"
+done <<EOF
+$images
+EOF
+[ -n "${ERP_IMAGE_POSTGRES:-}" ] || fail "manifest.yaml pins no postgres image"
+
+compose() {
+	docker compose --project-name "$project" --project-directory . \
+		--file compose/compose.yaml "$@"
+}
+
+trap 'compose rm --stop --force postgres >/dev/null 2>&1 || :' EXIT
+compose up --detach --no-deps --wait postgres || fail "postgres did not start"
+container=$(compose ps --quiet postgres)
+[ -n "$container" ] || fail "no postgres container after starting it"
+
+# WITH (FORCE): pg_cron's launcher holds a session on erp. pg_restore then makes
+# the database again from the dump's own definition, owners and grants
+# included; the roles are the cluster's, never the dump's, so `postgres` keeps
+# the password this installation rendered.
+echo "restore: dropping the erp database"
+if ! docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+	-c 'DROP DATABASE IF EXISTS erp WITH (FORCE)' >/dev/null; then
+	fail "psql could not drop the erp database"
+fi
+echo "restore: loading erp.dump"
+if ! docker exec --interactive "$container" pg_restore -U postgres --dbname=postgres \
+	--create --clean --if-exists --exit-on-error <"$dump"; then
+	fail "pg_restore could not load erp.dump"
+fi
+
+printf '{"message":"restored the erp database from erp.dump"}' >&"${ERP_RESULT_FD:-3}"

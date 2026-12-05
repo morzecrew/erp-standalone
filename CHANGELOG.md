@@ -30,8 +30,8 @@ head of `main`; the first tagged release seals this section under its version.
   database password, the S3 key and the key material — is generated at `init`
   with one declaration and one owner, so the operator sets only
   `admin_password`.
-- A durable Valkey (`aof`, `noeviction`), because every document's `number_id`
-  is a counter it holds.
+- A durable Valkey (`aof`, `noeviction`), which holds the login lockouts and
+  the realtime stream.
 - `apply` and every update migrate before the services start: flyway from the
   migrations image mounted read-only at `/flyway/sql`, then the backend's
   `bootstrap`, which keeps the catalogs and the first administrator that
@@ -39,9 +39,7 @@ head of `main`; the first tagged release seals this section under its version.
 - A post-apply smoke test on the edge's loopback health port, covering the
   edge, the backend, the API schema and the frontend.
 - Backups of the database, the files, the configuration, the encrypted secret
-  state and the project's volumes, with Postgres and Valkey captured together
-  in one stop window so a restore never pairs counters older than the numbers
-  in the database.
+  state and the project's volumes.
 - Attachments up to 50 MiB through the edge (413 past 51 MiB), with the WAF in
   detection only — it logs what it would refuse and blocks nothing.
 - A pipeline that pins the components' digests, smoke-tests every bundle on a
@@ -70,6 +68,13 @@ head of `main`; the first tagged release seals this section under its version.
 
 ### Changed
 
+- A backup dumps the database with `pg_dump` instead of copying Postgres's
+  data directory, and a restore loads the dump with `pg_restore`, on an empty
+  volume too. The database's part of a backup went from about 979 MiB, nearly
+  all of it the zeros PGroonga preallocates for its indexes, to 1.4–2.3 MB,
+  and Postgres keeps serving while it is taken. Valkey and RustFS are copied
+  seconds after the dump, never before it; the `number_id` counters are in
+  Postgres, in the dump. A backup taken before this restores as it did
 - The edge is capped at 1 GiB of memory, and hands back what a burst of open
   screens or uploads took once it ends: caddy sets its Go memory limit from
   the container's

@@ -65,8 +65,8 @@ sudo morzer support                        # an evidence bundle for whoever help
   previous release by itself. One that moved the schema stops for a person:
   `morzer doctor`, then `morzer status --clear-intervention=` and `morzer apply`,
   or restore the pre-update backup it names.
-- Restore whole backups only, never a single volume: Postgres and Valkey are
-  captured together.
+- Restore whole backups only, never a single part: the database dump, Valkey
+  and the files are taken together, seconds apart.
 - Do not prune Docker images by hand: the previous release's images are what a
   rollback returns to. `morzer release prune` removes what is safe to remove.
 - Database password: `morzer backup`, then `morzer secret rotate
