@@ -57,7 +57,7 @@ and invariants that govern it. `torve spec show S-NNNN/D-n`, `torve spec paths`
 - `bundle/` — 21 decision(s)
 - `bundle/compose/` — 13 decision(s)
 - `bundle/edge/` — 1 decision(s)
-- `bundle/hooks/` — 3 decision(s)
+- `bundle/hooks/` — 4 decision(s)
 - `scripts/` — 0 decision(s)
 - `tests/compose/` — 0 decision(s)
 

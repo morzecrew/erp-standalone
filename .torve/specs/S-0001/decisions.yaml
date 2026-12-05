@@ -218,22 +218,6 @@ decisions:
       A `runtime-service` step cannot report a schema. The backend documents no compatibility
       across versions yet, so a release claims only the schema it produces.
     fingerprint: 6b1c56f8e466ca71/b6b3b43e2ac1f7b1
-  - id: D-14
-    grade: ASSUMED
-    text: >-
-      `backup.volumes` copies `postgres-data`, `valkey-data` and `rustfs-data` with
-      `consistency: cold` and `edge-data` with `hot`; `retention` keeps 3 releases
-      and 7 backups. Postgres runs the image's small-instance settings (`PG_CONF__shared_buffers:
-      128MB`, `maintenance_work_mem: 64MB`, `min_wal_size: 80MB`, `max_wal_size: 1GB`).
-    paths: [bundle/manifest.yaml, bundle/compose/compose.yaml]
-    consequence: >-
-      Postgres and Valkey are captured in one stop window, so a restore never pairs
-      counters older than the numbers in the database; a copy stays near the data's
-      size
-    rationale: >-
-      Owner's call (2026-10-23): cold volumes now, a `pg_dump` hook later. A bundle
-      with neither a backup hook nor named volumes fails every update. The baked `min_wal_size`
-      of 1 GB made each copy at least a gigabyte against a 20 GiB disk.
   - id: D-16
     grade: ASSUMED
     text: >-
@@ -485,4 +469,38 @@ decisions:
       emptied for real data, a 1C workbook's import, without the demo company in it.
       `seed` already fills an empty database on its own.
     cites: [D-30]
-retired: [D-15, D-30]
+  - id: D-32
+    grade: ASSUMED
+    text: >-
+      The database is backed up by a dump, not a copy of its volume: `operations.backup`
+      runs `hooks/backup`, `pg_dump -Fc` of `erp` inside the postgres container into
+      `erp.dump` under `ERP_BACKUP_DIR`, reported as the artifact `db` with the schema
+      version; `operations.restore` runs `hooks/restore`, which starts `postgres`
+      alone from the release's Compose file, drops `erp` `WITH (FORCE)`, loads the
+      dump with `pg_restore --create --clean --if-exists --exit-on-error` and removes
+      the container again, and exits 2 for a backup without `erp.dump`. `backup.volumes`
+      excludes `postgres-data`, copies `valkey-data` and `rustfs-data` with `consistency:
+      cold` and `edge-data` with `hot`; `retention` keeps 3 releases and 7 backups.
+      Postgres runs the image's small-instance settings (`PG_CONF__shared_buffers:
+      128MB`, `maintenance_work_mem: 64MB`, `min_wal_size: 80MB`, `max_wal_size: 1GB`).
+    paths:
+      - bundle/manifest.yaml
+      - bundle/compose/compose.yaml
+      - bundle/hooks/backup
+      - bundle/hooks/restore
+    consequence: >-
+      a backup's database is a dump of a few megabytes, taken while Postgres serves;
+      Valkey and RustFS stop together after it, so each is seconds newer than the
+      dump and never older, and the number_id counters come back with the rows they
+      number. A restore makes the database again on the volume there, an empty one
+      included, and the roles stay the cluster's. A backup taken before this restores
+      its `postgres-data` volume; a release without the restore hook restores no database
+      from one taken after
+    rationale: >-
+      D-14's `pg_dump` hook, which it put off. A copy of `postgres-data` was about
+      979 MiB: 850–900 MiB of zeros in the files PGroonga preallocates for its 21
+      indexes, and 80–100 MiB of recycled WAL. `pg_dump -Fc` of the same database
+      was 1.4–2.3 MB.
+    cites: [D-14]
+    fingerprint: 221b03517c29874c/f58a0d5999a189dd
+retired: [D-15, D-30, D-14]

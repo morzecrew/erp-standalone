@@ -133,6 +133,17 @@ operations:
     kind: hook
     command: ["hooks/smoke-test"]
     timeout: 5m
+  # `pg_dump -Fc` of the erp database, and its restore over the cluster on
+  # postgres-data, a new volume included. The volume copy leaves postgres-data
+  # out (below), so these two are the database's backup.
+  backup:
+    kind: hook
+    command: ["hooks/backup"]
+    timeout: 30m
+  restore:
+    kind: hook
+    command: ["hooks/restore"]
+    timeout: 60m
 # What an operator runs by name with `morzer task run`, through the backend
 # image's entrypoint, which loads the `*_FILE` secrets.
 tasks:
@@ -160,10 +171,15 @@ tasks:
     command: [repair]
 backup:
   volumes:
-    # Postgres and Valkey stop together, so a restore brings back the lockouts
-    # and the realtime stream from the moment the database was taken. The
-    # number_id counters are in Postgres, beside the rows they number.
-    postgres-data: {consistency: cold}
+    # The backup hook's dump is the database's backup. A copy of the data
+    # directory was a gigabyte for a few megabytes of rows, most of it the
+    # index files PGroonga preallocates.
+    postgres-data: {consistency: exclude}
+    # Valkey and RustFS stop together for their copy after the hook has dumped
+    # the database, so each is seconds newer than the dump, never older. The
+    # number_id counters are in Postgres and come back with the rows they
+    # number; nothing in Valkey numbers a row. A file deleted in those seconds
+    # is what a restore can miss.
     valkey-data: {consistency: cold}
     rustfs-data: {consistency: cold}
     # Certificates and ACME state, written once and read back.

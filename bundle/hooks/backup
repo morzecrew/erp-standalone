@@ -1,0 +1,75 @@
+#!/bin/sh
+# Backup hook: dumps the erp database with `pg_dump -Fc` into the directory
+# morzer gives it, and reports the dump as the backup's database artifact.
+# morzer leaves postgres-data out of its volume copy, so this dump is the
+# database's backup.
+#
+# It runs against a stack that is up, before morzer stops Valkey and RustFS for
+# their cold copy: pg_dump reads one consistent snapshot while the backend keeps
+# writing. pg_dump runs inside the postgres container, as the server's own
+# version, over its local socket; the dump streams out to the host.
+set -eu
+
+dir=${ERP_BACKUP_DIR:?ERP_BACKUP_DIR is required}
+project=${ERP_COMPOSE_PROJECT:-erp}
+
+fail() {
+	printf 'backup: %s\n' "$1" >&2
+	printf '{"message":"%s"}' "$1" >&"${ERP_RESULT_FD:-3}"
+	exit 1
+}
+
+if [ "${ERP_DRY_RUN:-0}" = 1 ]; then
+	printf '{"message":"would dump the erp database with pg_dump","skipped":true}' >&"${ERP_RESULT_FD:-3}"
+	exit 0
+fi
+
+# The postgres container of this project, by the labels Compose puts on it,
+# stopped or running: `morzer stop` leaves it stopped, and a backup taken then
+# still has to dump the database.
+if ! container=$(
+	docker ps --all --quiet \
+		--filter "label=com.docker.compose.project=${project}" \
+		--filter label=com.docker.compose.service=postgres
+); then
+	fail "docker ps did not answer"
+fi
+container=$(printf '%s\n' "$container" | sed -n '1p')
+[ -n "$container" ] || fail "no postgres container of the ${project} project to dump"
+
+if ! running=$(docker inspect --format '{{.State.Running}}' "$container"); then
+	fail "could not read the state of the postgres container"
+fi
+if [ "${running}" != true ]; then
+	docker start "$container" >/dev/null || fail "could not start the postgres container"
+	# Stopped again however this exits, as it was found.
+	trap 'docker stop "$container" >/dev/null || :' EXIT
+fi
+
+waited=0
+until docker exec "$container" pg_isready -U postgres -d erp >/dev/null 2>&1; do
+	[ "${waited}" -lt 60 ] || fail "postgres did not answer pg_isready within 60s"
+	sleep 1
+	waited=$((waited + 1))
+done
+
+# The restore checks it against the release's database_schema_max, and refuses
+# a dump newer than the release can read. The query is hooks/schema-version's.
+if ! schema=$(docker exec "$container" \
+	psql -U postgres -d erp -tAc \
+	'select max(version::int) from flyway_schema_history where success and version is not null'); then
+	fail "psql could not read the schema version"
+fi
+case "$schema" in
+	'' | *[!0-9]*) fail "the database schema version is not a number" ;;
+esac
+
+echo "backup: dumping the erp database at schema ${schema}"
+if ! docker exec "$container" pg_dump -U postgres -d erp -Fc >"$dir/erp.dump"; then
+	fail "pg_dump could not dump the erp database"
+fi
+echo "backup: erp.dump is $(wc -c <"$dir/erp.dump") bytes"
+
+# morzer files an artifact whose name contains "db" as the database component.
+printf '{"message":"dumped the erp database at schema %s","schema_version":%s,"artifacts":[{"name":"db","path":"erp.dump"}]}' \
+	"$schema" "$schema" >&"${ERP_RESULT_FD:-3}"

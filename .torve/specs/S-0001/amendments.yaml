@@ -505,9 +505,9 @@ amendments:
         after: 1420add604965b02/5857d8d6dcd5bde0
     md: >-
       The repository is public, and its README had grown to 620 lines of operator
-      and maintainer detail: CI runners, the release procedure, the registry's
-      storage budget. It now holds an operator's quick start, and morzer's own
-      documentation the rest.
+      and maintainer detail: CI runners, the release procedure, the registry's storage
+      budget. It now holds an operator's quick start, and morzer's own documentation
+      the rest.
   - id: A-20
     at: '2026-11-05T10:01:51Z'
     title: The edge holds less memory per open stream
@@ -570,8 +570,8 @@ amendments:
         after: 2a316355f05c549e/3769111d435c5001
     md: >-
       With no limit on the container, caddy set no Go memory limit, and the heap a
-      burst of connections grew stayed. The WAF holds a request body of up to
-      51 MiB while it inspects it, so the cap leaves room for a few uploads at once.
+      burst of connections grew stayed. The WAF holds a request body of up to 51 MiB
+      while it inspects it, so the cap leaves room for a few uploads at once.
   - id: A-23
     at: '2026-11-05T12:44:36Z'
     title: Postgres and PgBouncer hold less memory
@@ -594,11 +594,10 @@ amendments:
         field: fingerprint
         after: 40a3e11c2151ff64/3769111d435c5001
     md: >-
-      platform-images now ships both as defaults: Postgres with the two glibc
-      thresholds at 128 KiB, PgBouncer with a pool of 20. The bundle re-pins those
-      images and drops the settings it had set itself. A 4-hour soak without the
-      thresholds held Postgres at 3.7–4.4 GiB against 1.6–2.1 with them, at the
-      same throughput.
+      platform-images now ships both as defaults: Postgres with the two glibc thresholds
+      at 128 KiB, PgBouncer with a pool of 20. The bundle re-pins those images and
+      drops the settings it had set itself. A 4-hour soak without the thresholds held
+      Postgres at 3.7–4.4 GiB against 1.6–2.1 with them, at the same throughput.
   - id: A-24
     at: '2026-11-05T13:31:16Z'
     title: A generated key signs the session states
@@ -640,10 +639,10 @@ amendments:
         after: >-
           Superseded by D-31: reset bootstraps and no longer seeds
     md: >-
-      The reset ran the seed after the bootstrap, so a dev machine could not be
-      emptied for real data, a 1C workbook's import, without the demo company in it.
-      D-31 keeps the chain and ends it at the bootstrap; `seed` fills an empty
-      database on its own.
+      The reset ran the seed after the bootstrap, so a dev machine could not be emptied
+      for real data, a 1C workbook's import, without the demo company in it. D-31
+      keeps the chain and ends it at the bootstrap; `seed` fills an empty database
+      on its own.
   - id: A-26
     at: '2026-11-09T20:01:28Z'
     title: >-
@@ -699,3 +698,32 @@ amendments:
       The scrape is for a Prometheus on the same machine, so only the listener the
       bundle publishes on loopback serves it; on the public ports `/metrics` stays
       the frontend's.
+  - id: A-28
+    at: '2026-12-05T16:39:35Z'
+    title: The database is backed up by pg_dump
+    changes:
+      - subject: D-14
+        field: retired
+        before: bundle/manifest.yaml bundle/compose/compose.yaml
+        after: >-
+          Superseded by D-32: the backup hook dumps the database, and postgres-data
+          is excluded from the volume copy
+    md: >-
+      A copy of `postgres-data` was about 979 MiB for a database whose `pg_dump -Fc`
+      is 1.4–2.3 MB: PGroonga preallocates its index files, and the WAL keeps recycled
+      segments. D-32 backs the database up with the dump D-14 put off, restores it
+      with `pg_restore`, and leaves the volume out of the copy.
+  - id: A-29
+    at: '2026-12-05T16:40:20Z'
+    title: The database is backed up by pg_dump (D-32)
+    changes:
+      - subject: D-32
+        field: grade
+        before: OPEN
+        after: ASSUMED
+      - subject: D-32
+        field: fingerprint
+        after: 221b03517c29874c/f58a0d5999a189dd
+    md: >-
+      D-32 is graded as the rows it replaces were: the owner asked for the dump, and
+      the restore was proven on an empty volume and over an existing database.
