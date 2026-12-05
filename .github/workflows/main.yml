@@ -58,6 +58,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # The published bundle's build provenance (publish.yml's attest step).
+      id-token: write
+      attestations: write
     uses: morzecrew/bundle-ci/.github/workflows/publish.yml@26526964fefb8d0b1d5dc71ba46eb411b8e47e01 # v0.13.0
     with:
       version: ${{ needs.bundle.outputs.version }}
