@@ -15,7 +15,7 @@ jobs:
   retention:
     # The package API is reached with GH_PAT, not GITHUB_TOKEN.
     permissions: {}
-    uses: morzecrew/bundle-ci/.github/workflows/retention.yml@26526964fefb8d0b1d5dc71ba46eb411b8e47e01 # v0.13.0
+    uses: morzecrew/bundle-ci/.github/workflows/retention.yml@ddb37351dbcb7bdc18eb101a6722a2935d6e2d51 # v0.14.1
     with:
       runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     secrets:
