@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: morzecrew/bundle-ci/.github/workflows/bundle.yml@ddb37351dbcb7bdc18eb101a6722a2935d6e2d51 # v0.14.1
+    uses: morzecrew/bundle-ci/.github/workflows/bundle.yml@b8af22d91b1ae8eda70a4b866cff3ff63c71bbbd # v0.15.0
     with:
       ref: ${{ github.sha }}
       version: 0.0.0-pr.${{ github.event.pull_request.number }}
