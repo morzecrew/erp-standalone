@@ -97,7 +97,7 @@ images:
   caddy: ghcr.io/morzecrew/caddy:2.11.8@sha256:609dc9e8ba019cd911efb1ad3c269ed3b8d8acf4cfb04c213ff30ce0773e9aab
   backend: ghcr.io/morzecrew/erp-backend:main@sha256:7de28f6c28947faae35eaa026cff45a519baa998e36f11b85f003f1b1fbbea88
   migrations: ghcr.io/morzecrew/erp-migrations:main@sha256:caa71336edb64cf46fe7d67bcf70bd580cfaa25acdfa4b89eb647f1fc5e47c89
-  frontend: ghcr.io/morzecrew/erp-frontend:main@sha256:a96222d38e0d3d3dc4281029cd52b38b072dda3b883e87810c9ea85ec6304611
+  frontend: ghcr.io/morzecrew/erp-frontend:main@sha256:132c1e6e58e6b7f1087ed5abe8da232003572b5a748dc8d8da0957607224cdfc
 secrets:
   source: /etc/erp/secrets.sops.yaml
   render_to: /run/erp/secrets
